@@ -1,10 +1,10 @@
-// Semantic project navigator using spectral clustering and Ollama labeling
-// Browse codebase by meaning: embeds files, clusters vectors, generates labels
+// Semantic project navigator using spectral clustering and model-based labeling
+// FEATURE: Meaning-based code navigation with embeddings and chat summaries
 
-import { Ollama } from "ollama";
 import { walkDirectory } from "../core/walker.js";
 import { analyzeFile, flattenSymbols, isSupportedFile } from "../core/parser.js";
 import { fetchEmbedding } from "../core/embeddings.js";
+import { createChatCompletion, getEmbeddingClientConfig } from "../core/model-client.js";
 import { readFile } from "fs/promises";
 import { spectralCluster, findPathPattern } from "../core/clustering.js";
 
@@ -28,23 +28,15 @@ interface ClusterNode {
   children: ClusterNode[];
 }
 
-const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL ?? "nomic-embed-text";
-const CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL ?? "llama3.2";
+const EMBED_MODEL = getEmbeddingClientConfig().model;
 const MAX_FILES_PER_LEAF = 20;
-
-const ollama = new Ollama({ host: process.env.OLLAMA_HOST });
 
 async function fetchEmbeddings(inputs: string[]): Promise<number[][]> {
   return fetchEmbedding(inputs);
 }
 
 async function chatCompletion(prompt: string): Promise<string> {
-  const response = await ollama.chat({
-    model: CHAT_MODEL,
-    messages: [{ role: "user", content: prompt }],
-    stream: false,
-  });
-  return response.message.content;
+  return createChatCompletion(prompt);
 }
 
 function extractHeader(content: string): string {
@@ -211,7 +203,7 @@ export async function semanticNavigate(options: SemanticNavigateOptions): Promis
   try {
     vectors = await fetchEmbeddings(embedTexts);
   } catch (err) {
-    return `Ollama not available for embeddings: ${err instanceof Error ? err.message : String(err)}\nMake sure Ollama is running or signed in (ollama signin) with model ${EMBED_MODEL}.`;
+    return `Embedding endpoint unavailable: ${err instanceof Error ? err.message : String(err)}\nCheck base URL/API key/model settings for embedding model ${EMBED_MODEL}.`;
   }
 
   if (files.length <= MAX_FILES_PER_LEAF) {

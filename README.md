@@ -54,9 +54,12 @@ For Claude Code, Cursor, and Windsurf, use `mcpServers`:
       "command": "bunx",
       "args": ["contextplus"],
       "env": {
-        "OLLAMA_EMBED_MODEL": "nomic-embed-text",
-        "OLLAMA_CHAT_MODEL": "gemma2:27b",
-        "OLLAMA_API_KEY": "YOUR_OLLAMA_API_KEY"
+        "CONTEXTPLUS_EMBED_BASE_URL": "https://api.openai.com",
+        "CONTEXTPLUS_EMBED_API_KEY": "YOUR_EMBED_API_KEY",
+        "CONTEXTPLUS_EMBED_MODEL": "text-embedding-3-large",
+        "CONTEXTPLUS_CHAT_BASE_URL": "https://api.openai.com",
+        "CONTEXTPLUS_CHAT_API_KEY": "YOUR_CHAT_API_KEY",
+        "CONTEXTPLUS_CHAT_MODEL": "gpt-4.1-mini"
       }
     }
   }
@@ -73,9 +76,12 @@ For VS Code (`.vscode/mcp.json`), use `servers` and `inputs`:
       "command": "bunx",
       "args": ["contextplus"],
       "env": {
-        "OLLAMA_EMBED_MODEL": "nomic-embed-text",
-        "OLLAMA_CHAT_MODEL": "gemma2:27b",
-        "OLLAMA_API_KEY": "YOUR_OLLAMA_API_KEY"
+        "CONTEXTPLUS_EMBED_BASE_URL": "https://api.openai.com",
+        "CONTEXTPLUS_EMBED_API_KEY": "YOUR_EMBED_API_KEY",
+        "CONTEXTPLUS_EMBED_MODEL": "text-embedding-3-large",
+        "CONTEXTPLUS_CHAT_BASE_URL": "https://api.openai.com",
+        "CONTEXTPLUS_CHAT_API_KEY": "YOUR_CHAT_API_KEY",
+        "CONTEXTPLUS_CHAT_MODEL": "gpt-4.1-mini"
       }
     }
   },
@@ -94,9 +100,10 @@ Or generate the MCP config file directly in your current directory:
 npx -y contextplus init claude
 bunx contextplus init cursor
 npx -y contextplus init opencode
+npx -y contextplus init codex
 ```
 
-Supported coding agent names: `claude`, `cursor`, `vscode`, `windsurf`, `opencode`.
+Supported coding agent names: `claude`, `cursor`, `vscode`, `windsurf`, `opencode`, `codex`.
 
 Config file locations:
 
@@ -107,10 +114,11 @@ Config file locations:
 | VS Code     | `.vscode/mcp.json`   |
 | Windsurf    | `.windsurf/mcp.json` |
 | OpenCode    | `opencode.json`      |
+| Codex       | `.codex/config.toml` |
 
 ### CLI Subcommands
 
-- `init [target]` - Generate MCP configuration (targets: `claude`, `cursor`, `vscode`, `windsurf`, `opencode`).
+- `init [target]` - Generate MCP configuration (targets: `claude`, `cursor`, `vscode`, `windsurf`, `opencode`, `codex`).
 - `skeleton [path]` or `tree [path]` - **(New)** View the structural tree of a project with file headers and symbol definitions directly in your terminal.
 - `[path]` - Start the MCP server (stdio) for the specified path (defaults to current directory).
 
@@ -125,7 +133,7 @@ npm run build
 
 Three layers built with TypeScript over stdio using the Model Context Protocol SDK:
 
-**Core** (`src/core/`) - Multi-language AST parsing (tree-sitter, 43 extensions), gitignore-aware traversal, Ollama vector embeddings with disk cache, wikilink hub graph.
+**Core** (`src/core/`) - Multi-language AST parsing (tree-sitter, 43 extensions), gitignore-aware traversal, OpenAI-compatible/Ollama embeddings with disk cache, wikilink hub graph.
 
 **Tools** (`src/tools/`) - 11 MCP tools exposing structural, semantic, and operational capabilities.
 
@@ -137,9 +145,18 @@ Three layers built with TypeScript over stdio using the Model Context Protocol S
 
 | Variable                                | Default            | Description                                                   |
 | --------------------------------------- | ------------------ | ------------------------------------------------------------- |
-| `OLLAMA_EMBED_MODEL`                    | `nomic-embed-text` | Embedding model                                               |
-| `OLLAMA_API_KEY`                        | -                  | Ollama Cloud API key                                          |
-| `OLLAMA_CHAT_MODEL`                     | `llama3.2`         | Chat model for cluster labeling                               |
+| `CONTEXTPLUS_EMBED_BASE_URL`            | `http://127.0.0.1:11434` | Embedding endpoint base URL (OpenAI-compatible or Ollama) |
+| `CONTEXTPLUS_EMBED_API_KEY`             | -                       | Embedding API key (supports dedicated key per endpoint)    |
+| `CONTEXTPLUS_EMBED_MODEL`               | `nomic-embed-text`      | Embedding model                                             |
+| `CONTEXTPLUS_CHAT_BASE_URL`             | `http://127.0.0.1:11434` | Chat endpoint base URL (OpenAI-compatible or Ollama)      |
+| `CONTEXTPLUS_CHAT_API_KEY`              | -                       | Chat API key (supports dedicated key per endpoint)         |
+| `CONTEXTPLUS_CHAT_MODEL`                | `llama3.2`              | Chat model for cluster labeling                             |
+| `OPENAI_BASE_URL`                       | -                       | Fallback base URL for embedding/chat when dedicated URLs are unset |
+| `OPENAI_API_KEY`                        | -                       | Fallback API key for embedding/chat when dedicated keys are unset |
+| `CONTEXTPLUS_EMBED_PROVIDER`            | `auto`             | Force embedding provider: `openai` or `ollama`              |
+| `CONTEXTPLUS_CHAT_PROVIDER`             | `auto`             | Force chat provider: `openai` or `ollama`                   |
+| `OPENAI_EMBED_BASE_URL`                 | -                  | Embedding-only fallback base URL                            |
+| `OPENAI_CHAT_BASE_URL`                  | -                  | Chat-only fallback base URL                                 |
 | `CONTEXTPLUS_EMBED_BATCH_SIZE`          | `8`                | Embedding batch size per GPU call, clamped to 5-10            |
 | `CONTEXTPLUS_EMBED_TRACKER`             | `true`             | Enable realtime embedding refresh on file changes             |
 | `CONTEXTPLUS_EMBED_TRACKER_MAX_FILES`   | `8`                | Max changed files processed per tracker tick, clamped to 5-10 |
