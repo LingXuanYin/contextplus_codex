@@ -33,6 +33,13 @@ export interface ChatClientConfig {
 
 const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434";
 
+type BaseUrlSource = "contextplus" | "openai" | "ollama" | "default";
+
+interface ResolvedBaseUrl {
+  baseUrl: string;
+  source: BaseUrlSource;
+}
+
 function normalizeBaseUrl(input: string): string {
   return input.replace(/\/+$/, "");
 }
@@ -44,51 +51,75 @@ function parseProvider(raw: string | undefined): "openai" | "ollama" | "auto" {
   return "auto";
 }
 
-function inferProvider(baseUrl: string, requested: "openai" | "ollama" | "auto"): "openai" | "ollama" {
+function inferProvider(
+  baseUrl: string,
+  requested: "openai" | "ollama" | "auto",
+  source: BaseUrlSource,
+): "openai" | "ollama" {
   if (requested === "openai" || requested === "ollama") return requested;
-  if (baseUrl.includes("11434")) return "ollama";
+  if (source === "ollama" || source === "default") return "ollama";
+  try {
+    const parsed = new URL(baseUrl);
+    if (parsed.hostname.toLowerCase().includes("ollama")) return "ollama";
+    if (parsed.pathname.startsWith("/api")) return "ollama";
+    if (parsed.pathname.startsWith("/v1")) return "openai";
+  } catch {
+    // Ignore malformed URLs and fall back to default provider.
+  }
   return "openai";
 }
 
-function resolveEmbeddingBaseUrl(): string {
-  return normalizeBaseUrl(
-    process.env.CONTEXTPLUS_EMBED_BASE_URL
-      ?? process.env.OPENAI_EMBED_BASE_URL
-      ?? process.env.OPENAI_BASE_URL
-      ?? process.env.OLLAMA_HOST
-      ?? DEFAULT_OLLAMA_BASE_URL,
-  );
+function resolveEmbeddingBaseUrl(): ResolvedBaseUrl {
+  if (process.env.CONTEXTPLUS_EMBED_BASE_URL) {
+    return { baseUrl: normalizeBaseUrl(process.env.CONTEXTPLUS_EMBED_BASE_URL), source: "contextplus" };
+  }
+  if (process.env.OPENAI_EMBED_BASE_URL) {
+    return { baseUrl: normalizeBaseUrl(process.env.OPENAI_EMBED_BASE_URL), source: "openai" };
+  }
+  if (process.env.OPENAI_BASE_URL) {
+    return { baseUrl: normalizeBaseUrl(process.env.OPENAI_BASE_URL), source: "openai" };
+  }
+  if (process.env.OLLAMA_HOST) {
+    return { baseUrl: normalizeBaseUrl(process.env.OLLAMA_HOST), source: "ollama" };
+  }
+  return { baseUrl: DEFAULT_OLLAMA_BASE_URL, source: "default" };
 }
 
-function resolveChatBaseUrl(): string {
-  return normalizeBaseUrl(
-    process.env.CONTEXTPLUS_CHAT_BASE_URL
-      ?? process.env.OPENAI_CHAT_BASE_URL
-      ?? process.env.OPENAI_BASE_URL
-      ?? process.env.OLLAMA_HOST
-      ?? DEFAULT_OLLAMA_BASE_URL,
-  );
+function resolveChatBaseUrl(): ResolvedBaseUrl {
+  if (process.env.CONTEXTPLUS_CHAT_BASE_URL) {
+    return { baseUrl: normalizeBaseUrl(process.env.CONTEXTPLUS_CHAT_BASE_URL), source: "contextplus" };
+  }
+  if (process.env.OPENAI_CHAT_BASE_URL) {
+    return { baseUrl: normalizeBaseUrl(process.env.OPENAI_CHAT_BASE_URL), source: "openai" };
+  }
+  if (process.env.OPENAI_BASE_URL) {
+    return { baseUrl: normalizeBaseUrl(process.env.OPENAI_BASE_URL), source: "openai" };
+  }
+  if (process.env.OLLAMA_HOST) {
+    return { baseUrl: normalizeBaseUrl(process.env.OLLAMA_HOST), source: "ollama" };
+  }
+  return { baseUrl: DEFAULT_OLLAMA_BASE_URL, source: "default" };
 }
 
 export function getEmbeddingClientConfig(): EmbeddingClientConfig {
-  const baseUrl = resolveEmbeddingBaseUrl();
+  const { baseUrl, source } = resolveEmbeddingBaseUrl();
   const requestedProvider = parseProvider(process.env.CONTEXTPLUS_EMBED_PROVIDER);
   return {
     model: process.env.CONTEXTPLUS_EMBED_MODEL ?? process.env.OLLAMA_EMBED_MODEL ?? "nomic-embed-text",
     baseUrl,
     apiKey: process.env.CONTEXTPLUS_EMBED_API_KEY ?? process.env.OPENAI_API_KEY ?? process.env.OLLAMA_API_KEY ?? "",
-    provider: inferProvider(baseUrl, requestedProvider),
+    provider: inferProvider(baseUrl, requestedProvider, source),
   };
 }
 
 export function getChatClientConfig(): ChatClientConfig {
-  const baseUrl = resolveChatBaseUrl();
+  const { baseUrl, source } = resolveChatBaseUrl();
   const requestedProvider = parseProvider(process.env.CONTEXTPLUS_CHAT_PROVIDER);
   return {
     model: process.env.CONTEXTPLUS_CHAT_MODEL ?? process.env.OLLAMA_CHAT_MODEL ?? "llama3.2",
     baseUrl,
     apiKey: process.env.CONTEXTPLUS_CHAT_API_KEY ?? process.env.OPENAI_API_KEY ?? process.env.OLLAMA_API_KEY ?? "",
-    provider: inferProvider(baseUrl, requestedProvider),
+    provider: inferProvider(baseUrl, requestedProvider, source),
   };
 }
 
