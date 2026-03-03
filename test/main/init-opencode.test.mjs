@@ -33,8 +33,8 @@ describe("init-opencode", () => {
       ]);
       assert.equal(cfg.mcp.contextplus.enabled, true);
       assert.equal(
-        cfg.mcp.contextplus.environment.OLLAMA_EMBED_MODEL,
-        "nomic-embed-text",
+        cfg.mcp.contextplus.environment.CONTEXTPLUS_EMBED_MODEL,
+        "text-embedding-3-large",
       );
     } finally {
       await rm(cwd, { recursive: true, force: true });

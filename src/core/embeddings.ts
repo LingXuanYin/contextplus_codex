@@ -1,9 +1,9 @@
-// Ollama-powered vector embedding engine with cosine similarity search
-// Indexes file headers and symbols, caches embeddings to disk for speed
+// Model-agnostic vector embedding engine with cosine similarity search support
+// FEATURE: Embedding indexing, scoring, and persistent vector cache storage
 
-import { Ollama } from "ollama";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import { join } from "path";
+import { createEmbeddings, getEmbeddingClientConfig } from "./model-client.js";
 
 export interface SearchDocument {
   path: string;
@@ -57,7 +57,7 @@ export interface EmbeddingCache {
   [path: string]: { hash: string; vector: number[] };
 }
 
-const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL ?? "nomic-embed-text";
+const EMBED_MODEL = getEmbeddingClientConfig().model;
 const CACHE_DIR = ".mcp_data";
 const CACHE_FILE = "embeddings-cache.json";
 const MIN_EMBED_BATCH_SIZE = 5;
@@ -67,7 +67,6 @@ const MIN_EMBED_INPUT_CHARS = 256;
 const SINGLE_INPUT_SHRINK_FACTOR = 0.75;
 const MAX_SINGLE_INPUT_RETRIES = 8;
 
-const ollama = new Ollama({ host: process.env.OLLAMA_HOST });
 
 function toIntegerOr(value: string | undefined, fallback: number): number {
   if (!value) return fallback;
@@ -103,9 +102,9 @@ async function embedSingleAdaptive(input: string): Promise<number[]> {
 
   for (let attempt = 0; attempt <= MAX_SINGLE_INPUT_RETRIES; attempt++) {
     try {
-      const response = await ollama.embed({ model: EMBED_MODEL, input: [candidate] });
-      if (!response.embeddings[0]) throw new Error("Missing embedding vector in Ollama response");
-      return response.embeddings[0];
+      const response = await createEmbeddings([candidate]);
+      if (!response[0]) throw new Error("Missing embedding vector in model response");
+      return response[0];
     } catch (error) {
       if (!isContextLengthError(error)) throw error;
       const nextCandidate = shrinkEmbeddingInput(candidate);
@@ -119,11 +118,11 @@ async function embedSingleAdaptive(input: string): Promise<number[]> {
 
 async function embedBatchAdaptive(batch: string[]): Promise<number[][]> {
   try {
-    const response = await ollama.embed({ model: EMBED_MODEL, input: batch });
-    if (response.embeddings.length !== batch.length) {
-      throw new Error(`Embedding response size mismatch: expected ${batch.length}, got ${response.embeddings.length}`);
+    const response = await createEmbeddings(batch);
+    if (response.length !== batch.length) {
+      throw new Error(`Embedding response size mismatch: expected ${batch.length}, got ${response.length}`);
     }
-    return response.embeddings;
+    return response;
   } catch (error) {
     if (!isContextLengthError(error)) throw error;
     if (batch.length === 1) {

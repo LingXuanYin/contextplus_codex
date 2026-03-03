@@ -1,6 +1,5 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { Ollama } from "ollama";
 import {
   SearchIndex,
   fetchEmbedding,
@@ -44,45 +43,53 @@ describe("embeddings", () => {
 
   describe("fetchEmbedding", () => {
     it("splits failing batches and preserves embedding order", async () => {
-      const originalEmbed = Ollama.prototype.embed;
+      const originalFetch = globalThis.fetch;
       const calls = [];
-      Ollama.prototype.embed = async function ({ input }) {
-        const batch = Array.isArray(input) ? input : [input];
+      globalThis.fetch = async (_url, options) => {
+        const body = JSON.parse(options.body);
+        const batch = Array.isArray(body.input) ? body.input : [body.input];
         calls.push(batch.map((value) => value.length));
-        if (batch.length > 1)
-          throw new Error("the input length exceeds the context length");
-        return { embeddings: batch.map((value) => [value.length]) };
+        if (batch.length > 1) {
+          return new Response("input length exceeds context length", { status: 400 });
+        }
+        return new Response(JSON.stringify({ embeddings: batch.map((value) => [value.length]) }), { status: 200 });
       };
 
       try {
+        process.env.CONTEXTPLUS_EMBED_PROVIDER = "ollama";
+        process.env.CONTEXTPLUS_EMBED_BASE_URL = "http://127.0.0.1:11434";
         const inputs = ["alpha", "beta", "gamma", "delta", "epsilon"];
         const vectors = await fetchEmbedding(inputs);
         assert.deepEqual(vectors, [[5], [4], [5], [5], [7]]);
         assert.ok(calls.some((batch) => batch.length > 1));
         assert.ok(calls.some((batch) => batch.length === 1));
       } finally {
-        Ollama.prototype.embed = originalEmbed;
+        globalThis.fetch = originalFetch;
       }
     });
 
     it("shrinks oversized single inputs until they fit context", async () => {
-      const originalEmbed = Ollama.prototype.embed;
+      const originalFetch = globalThis.fetch;
       const seenLengths = [];
-      Ollama.prototype.embed = async function ({ input }) {
-        const batch = Array.isArray(input) ? input : [input];
+      globalThis.fetch = async (_url, options) => {
+        const body = JSON.parse(options.body);
+        const batch = Array.isArray(body.input) ? body.input : [body.input];
         seenLengths.push(batch[0].length);
-        if (batch[0].length > 400)
-          throw new Error("input length exceeds context length");
-        return { embeddings: [[batch[0].length]] };
+        if (batch[0].length > 400) {
+          return new Response("input length exceeds context length", { status: 400 });
+        }
+        return new Response(JSON.stringify({ embeddings: [[batch[0].length]] }), { status: 200 });
       };
 
       try {
+        process.env.CONTEXTPLUS_EMBED_PROVIDER = "ollama";
+        process.env.CONTEXTPLUS_EMBED_BASE_URL = "http://127.0.0.1:11434";
         const vectors = await fetchEmbedding("x".repeat(2048));
         assert.equal(vectors.length, 1);
         assert.ok(vectors[0][0] <= 400);
         assert.ok(seenLengths.length > 1);
       } finally {
-        Ollama.prototype.embed = originalEmbed;
+        globalThis.fetch = originalFetch;
       }
     });
   });

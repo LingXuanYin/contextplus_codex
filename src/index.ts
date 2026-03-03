@@ -21,7 +21,7 @@ import { listRestorePoints, restorePoint } from "./git/shadow.js";
 import { semanticNavigate } from "./tools/semantic-navigate.js";
 import { getFeatureHub } from "./tools/feature-hub.js";
 
-type AgentTarget = "claude" | "cursor" | "vscode" | "windsurf" | "opencode";
+type AgentTarget = "claude" | "cursor" | "vscode" | "windsurf" | "opencode" | "codex";
 
 const AGENT_CONFIG_PATH: Record<AgentTarget, string> = {
   claude: ".mcp.json",
@@ -29,6 +29,7 @@ const AGENT_CONFIG_PATH: Record<AgentTarget, string> = {
   vscode: ".vscode/mcp.json",
   windsurf: ".windsurf/mcp.json",
   opencode: "opencode.json",
+  codex: ".codex/config.toml",
 };
 
 const SUB_COMMANDS = ["init", "skeleton", "tree"];
@@ -44,7 +45,8 @@ function parseAgentTarget(input?: string): AgentTarget {
   if (normalized === "vscode" || normalized === "vs-code" || normalized === "vs") return "vscode";
   if (normalized === "windsurf") return "windsurf";
   if (normalized === "opencode" || normalized === "open-code") return "opencode";
-  throw new Error(`Unsupported coding agent \"${input}\". Use one of: claude, cursor, vscode, windsurf, opencode.`);
+  if (normalized === "codex") return "codex";
+  throw new Error(`Unsupported coding agent \"${input}\". Use one of: claude, cursor, vscode, windsurf, opencode, codex.`);
 }
 
 function parseRunner(args: string[]): "npx" | "bunx" {
@@ -75,9 +77,12 @@ function buildMcpConfig(runner: "npx" | "bunx") {
           command: runner,
           args: commandArgs,
           env: {
-            OLLAMA_EMBED_MODEL: "nomic-embed-text",
-            OLLAMA_CHAT_MODEL: "gemma2:27b",
-            OLLAMA_API_KEY: "YOUR_OLLAMA_API_KEY",
+            CONTEXTPLUS_EMBED_BASE_URL: "https://api.openai.com",
+            CONTEXTPLUS_EMBED_API_KEY: "YOUR_EMBED_API_KEY",
+            CONTEXTPLUS_EMBED_MODEL: "text-embedding-3-large",
+            CONTEXTPLUS_CHAT_BASE_URL: "https://api.openai.com",
+            CONTEXTPLUS_CHAT_API_KEY: "YOUR_CHAT_API_KEY",
+            CONTEXTPLUS_CHAT_MODEL: "gpt-4.1-mini",
             CONTEXTPLUS_EMBED_BATCH_SIZE: "8",
             CONTEXTPLUS_EMBED_TRACKER: "true",
           },
@@ -87,6 +92,27 @@ function buildMcpConfig(runner: "npx" | "bunx") {
     null,
     2,
   );
+}
+
+
+function buildCodexConfig(runner: "npx" | "bunx") {
+  const command = runner === "npx" ? "npx" : "bunx";
+  const args = runner === "npx" ? '["-y", "contextplus"]' : '["contextplus"]';
+  return [
+    '[mcp_servers.contextplus]',
+    `command = "${command}"`,
+    `args = ${args}`,
+    '',
+    '[mcp_servers.contextplus.env]',
+    'CONTEXTPLUS_EMBED_BASE_URL = "https://api.openai.com"',
+    'CONTEXTPLUS_EMBED_API_KEY = "YOUR_EMBED_API_KEY"',
+    'CONTEXTPLUS_EMBED_MODEL = "text-embedding-3-large"',
+    'CONTEXTPLUS_CHAT_BASE_URL = "https://api.openai.com"',
+    'CONTEXTPLUS_CHAT_API_KEY = "YOUR_CHAT_API_KEY"',
+    'CONTEXTPLUS_CHAT_MODEL = "gpt-4.1-mini"',
+    'CONTEXTPLUS_EMBED_BATCH_SIZE = "8"',
+    'CONTEXTPLUS_EMBED_TRACKER = "true"',
+  ].join("\n");
 }
 
 function buildOpenCodeConfig(runner: "npx" | "bunx") {
@@ -100,9 +126,12 @@ function buildOpenCodeConfig(runner: "npx" | "bunx") {
           command,
           enabled: true,
           environment: {
-            OLLAMA_EMBED_MODEL: "nomic-embed-text",
-            OLLAMA_CHAT_MODEL: "gemma2:27b",
-            OLLAMA_API_KEY: "YOUR_OLLAMA_API_KEY",
+            CONTEXTPLUS_EMBED_BASE_URL: "https://api.openai.com",
+            CONTEXTPLUS_EMBED_API_KEY: "YOUR_EMBED_API_KEY",
+            CONTEXTPLUS_EMBED_MODEL: "text-embedding-3-large",
+            CONTEXTPLUS_CHAT_BASE_URL: "https://api.openai.com",
+            CONTEXTPLUS_CHAT_API_KEY: "YOUR_CHAT_API_KEY",
+            CONTEXTPLUS_CHAT_MODEL: "gpt-4.1-mini",
             CONTEXTPLUS_EMBED_BATCH_SIZE: "8",
             CONTEXTPLUS_EMBED_TRACKER: "true",
           },
@@ -119,7 +148,11 @@ async function runInitCommand(args: string[]) {
   const target = parseAgentTarget(nonFlags[0]);
   const runner = parseRunner(args);
   const outputPath = resolve(process.cwd(), AGENT_CONFIG_PATH[target]);
-  const content = target === "opencode" ? buildOpenCodeConfig(runner) : buildMcpConfig(runner);
+  const content = target === "opencode"
+    ? buildOpenCodeConfig(runner)
+    : target === "codex"
+      ? buildCodexConfig(runner)
+      : buildMcpConfig(runner);
   await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(outputPath, `${content}\n`, "utf8");
   console.error(`Context+ initialized for ${target} using ${runner}.`);
@@ -203,7 +236,7 @@ server.tool(
 
 server.tool(
   "semantic_code_search",
-  "Search the codebase by MEANING, not just exact variable names. Uses Ollama embeddings over file headers and symbol names. " +
+  "Search the codebase by MEANING, not just exact variable names. Uses model-based embeddings over file headers and symbol names. " +
   "Example: searching 'user authentication' finds files about login, sessions, JWT even if those exact words aren't used, with matched definition lines.",
   {
     query: z.string().describe("Natural language description of what you're looking for. Example: 'how are transactions signed'"),
@@ -337,9 +370,9 @@ server.tool(
 
 server.tool(
   "semantic_navigate",
-  "Browse the codebase by MEANING, not directory structure. Uses spectral clustering on Ollama embeddings to group " +
+  "Browse the codebase by MEANING, not directory structure. Uses spectral clustering on embedding vectors to group " +
   "semantically related files into labeled clusters. Inspired by Gabriella Gonzalez's semantic navigator. " +
-  "Requires Ollama running with an embedding model and a chat model for labeling.",
+  "Requires accessible embedding and chat endpoints for labeling.",
   {
     max_depth: z.number().optional().describe("Maximum nesting depth of clusters. Default: 3."),
     max_clusters: z.number().optional().describe("Maximum sub-clusters per level. Default: 20."),
